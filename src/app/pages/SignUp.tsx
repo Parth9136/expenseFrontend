@@ -1,180 +1,286 @@
-import {View, Text, StyleSheet} from 'react-native';
 import React, {useState} from 'react';
-import CustomText from '../components/CustomText';
-import CustomBox from '../components/CustomBox';
-import {GestureHandlerRootView, TextInput} from 'react-native-gesture-handler';
-import {Button, ButtonText} from '@gluestack-ui/themed';
-import { API_CONFIG } from '../api/config';
-import { storeSession } from '../api/session';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Wallet, Eye, EyeOff, AlertCircle, ArrowLeft} from 'lucide-react-native';
+import {API_CONFIG} from '../api/config';
+import {storeSession} from '../api/session';
+import {friendlyApiMessage, networkErrorMessage, validateSignup} from '../api/validation';
+import {appTheme} from '../theme/appTheme';
+import {PrimaryButton, SecondaryButton} from '../components/ui';
 
-const SignUp = ({navigation}) => {
+const SignUp = ({navigation}: any) => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [userName, setUserName] = useState('');
   const [password, setPassword] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
-  
-  const navigateToLoginScreen = async () => {
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const clearError = () => setErrorMessage('');
+
+  const showError = (message: string) => {
+    setErrorMessage(message);
+    Alert.alert('Check your details', message);
+  };
+
+  const validateAndSignUp = async () => {
+    clearError();
+
+    const validationError = validateSignup({
+      username: userName,
+      password,
+      email,
+      firstName,
+      lastName,
+      phoneNumber,
+    });
+    if (validationError) {
+      showError(validationError);
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const response = await fetch(`${API_CONFIG.AUTH_BASE_URL}/auth/v1/signup`, {
         method: 'POST',
         headers: {
-          'Accept': 'application/json',
+          Accept: 'application/json',
           'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest'
+          'X-Requested-With': 'XMLHttpRequest',
         },
         body: JSON.stringify({
-          'first_name': firstName,
-          'last_name': lastName,
-          'email': email,
-          'phone_number': Number(phoneNumber),
-          'password': password,
-          'username': userName
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          phone_number: Number(phoneNumber) || 0,
+          password,
+          username: userName.trim(),
         }),
       });
-  
-      const data = await response.json();
+
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        console.error('Sign up failed:', data);
+        showError(friendlyApiMessage(response.status, data));
         return;
       }
+
       await storeSession({
         userId: data['userId'],
         accessToken: data['accessToken'],
         refreshToken: data['token'],
       });
-  
-      navigation.navigate('Home', {name: 'Home'});
+      navigation.reset({index: 0, routes: [{name: 'Onboarding', params: {firstTime: true}}]});
     } catch (error) {
-      console.error('Error during sign up:', error);
+      showError(networkErrorMessage());
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const gotLoginWithoutValidation = ()=>{
-    navigation.navigate('Login', {name: 'Login'}); 
-  }
+  const gotoLogin = () => {
+    clearError();
+    navigation.navigate('Login');
+  };
 
   return (
-    <GestureHandlerRootView style={{flex: 1}}>
-      <View style={styles.signupContainer}>
-        <CustomBox style={signUpBox}>
-          <CustomText style={styles.heading}>Sign Up</CustomText>
-          <TextInput
-            placeholder="First Name"
-            value={firstName}
-            onChangeText={text => setFirstName(text)}
-            style={styles.textInput}
-            placeholderTextColor="#888"
-          />
-          <TextInput
-            placeholder="Last Name"
-            value={lastName}
-            onChangeText={text => setLastName(text)}
-            style={styles.textInput}
-            placeholderTextColor="#888"
-          />
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={{flex: 1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <TouchableOpacity onPress={() => navigation.canGoBack() && navigation.goBack()} style={styles.backBtn}>
+            <ArrowLeft size={22} color={appTheme.colors.text} />
+          </TouchableOpacity>
+
+          <View style={styles.logoBadge}>
+            <Wallet size={26} color="#fff" />
+          </View>
+          <Text style={styles.brandName}>Create your account</Text>
+          <Text style={styles.tagline}>Start tracking every rupee and reaching your goals</Text>
+
+          <View style={styles.card}>
+            <Text style={styles.heading}>Sign Up</Text>
+
+            {!!errorMessage && (
+              <View style={styles.errorBox}>
+                <AlertCircle size={17} color={appTheme.colors.red} style={{marginTop: 1}} />
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            )}
+
+            <View style={{flexDirection: 'row', gap: 10}}>
+              <View style={{flex: 1}}>
+                <Text style={styles.label}>First Name</Text>
                 <TextInput
-            placeholder="User Name"
-            value={userName}
-            onChangeText={text => setUserName(text)}
-            style={styles.textInput}
-            placeholderTextColor="#888"
-          />
-          <TextInput
-            placeholder="Email"
-            value={email}
-            onChangeText={text => setEmail(text)}
-            style={styles.textInput}
-            placeholderTextColor="#888"
-            keyboardType="email-address"
-          />
-          <TextInput
-            placeholder="Password"
-            value={password}
-            onChangeText={text => setPassword(text)}
-            style={styles.textInput}
-            placeholderTextColor="#888"
-            secureTextEntry
-          />
-          <TextInput
-            placeholder="Phone Number"
-            value={phoneNumber}
-            onChangeText={text => setPhoneNumber(text)}
-            style={styles.textInput}
-            placeholderTextColor="#888"
-            keyboardType="phone-pad"
-          />
-        </CustomBox>
-        <Button onPressIn={() => navigateToLoginScreen()} style={styles.button}>
-            <CustomBox style={buttonBox}>
-                <CustomText style={{textAlign: 'center'}}>Sign Up</CustomText>
-            </CustomBox>
-          </Button>
-          <Button onPressIn={() => gotLoginWithoutValidation()} style={styles.button}>
-            <CustomBox style={buttonBox}>
-                <CustomText style={{textAlign: 'center'}}>Login</CustomText>
-            </CustomBox>
-          </Button>
-      </View>
-    </GestureHandlerRootView>
+                  placeholder="Parth"
+                  placeholderTextColor="#9CA3AF"
+                  value={firstName}
+                  onChangeText={t => {
+                    setFirstName(t);
+                    clearError();
+                  }}
+                  style={styles.textInput}
+                />
+              </View>
+              <View style={{flex: 1}}>
+                <Text style={styles.label}>Last Name</Text>
+                <TextInput
+                  placeholder="Kumar"
+                  placeholderTextColor="#9CA3AF"
+                  value={lastName}
+                  onChangeText={t => {
+                    setLastName(t);
+                    clearError();
+                  }}
+                  style={styles.textInput}
+                />
+              </View>
+            </View>
+
+            <Text style={styles.label}>User Name *</Text>
+            <TextInput
+              placeholder="Choose a username"
+              placeholderTextColor="#9CA3AF"
+              value={userName}
+              onChangeText={t => {
+                setUserName(t);
+                clearError();
+              }}
+              style={styles.textInput}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <Text style={styles.label}>Password * (min 6 characters)</Text>
+            <View style={styles.passwordWrap}>
+              <TextInput
+                placeholder="Create a password"
+                placeholderTextColor="#9CA3AF"
+                value={password}
+                onChangeText={t => {
+                  setPassword(t);
+                  clearError();
+                }}
+                style={styles.passwordInput}
+                secureTextEntry={!showPassword}
+              />
+              <TouchableOpacity onPress={() => setShowPassword(s => !s)} style={styles.eyeBtn}>
+                {showPassword ? <EyeOff size={20} color={appTheme.colors.muted} /> : <Eye size={20} color={appTheme.colors.muted} />}
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              placeholder="you@example.com"
+              placeholderTextColor="#9CA3AF"
+              value={email}
+              onChangeText={t => {
+                setEmail(t);
+                clearError();
+              }}
+              style={styles.textInput}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+
+            <Text style={styles.label}>Phone Number</Text>
+            <TextInput
+              placeholder="9876543210"
+              placeholderTextColor="#9CA3AF"
+              value={phoneNumber}
+              onChangeText={t => {
+                setPhoneNumber(t);
+                clearError();
+              }}
+              style={styles.textInput}
+              keyboardType="phone-pad"
+            />
+
+            <PrimaryButton
+              title="Sign Up"
+              loading={submitting}
+              onPress={validateAndSignUp}
+              style={{marginTop: 22}}
+            />
+            <SecondaryButton
+              title="Already have an account? Login"
+              color={appTheme.colors.primary}
+              onPress={gotoLogin}
+              style={{marginTop: 12}}
+            />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 };
 
 export default SignUp;
 
 const styles = StyleSheet.create({
-  signupContainer: {
-    flex: 1,
-    justifyContent: 'center',
+  safe: {flex: 1, backgroundColor: appTheme.colors.bg},
+  container: {paddingHorizontal: 20, paddingVertical: 14, paddingBottom: 32},
+  backBtn: {padding: 4, alignSelf: 'flex-start', marginBottom: 6},
+  logoBadge: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    backgroundColor: appTheme.colors.primary,
+    alignSelf: 'center',
     alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  brandName: {fontSize: 25, fontWeight: '800', color: appTheme.colors.text, textAlign: 'center'},
+  tagline: {fontSize: 13.5, color: appTheme.colors.muted, textAlign: 'center', marginTop: 4, marginBottom: 20},
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 24,
     padding: 20,
+    borderWidth: 1,
+    borderColor: appTheme.colors.border,
   },
-  button: {
-    marginTop: 20,
-    width: "30%",
+  heading: {fontSize: 22, fontWeight: '800', color: appTheme.colors.text, marginBottom: 6},
+  errorBox: {
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: appTheme.colors.redBg,
+    borderRadius: 12,
+    padding: 11,
+    marginTop: 10,
+    marginBottom: 4,
   },
-  heading: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 20,
-  },
+  errorText: {flex: 1, color: appTheme.colors.red, fontSize: 13, lineHeight: 18, fontWeight: '600'},
+  label: {fontSize: 12.5, fontWeight: '700', color: appTheme.colors.textSecondary, marginBottom: 6, marginTop: 10},
   textInput: {
-    backgroundColor: '#f0f0f0',
-    borderRadius: 5,
-    padding: 10,
-    marginBottom: 10,
-    width: '100%',
-    color: 'black',
+    backgroundColor: appTheme.colors.cardAlt,
+    borderWidth: 1,
+    borderColor: appTheme.colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14.5,
+    color: appTheme.colors.text,
   },
+  passwordWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: appTheme.colors.cardAlt,
+    borderWidth: 1,
+    borderColor: appTheme.colors.border,
+    borderRadius: 12,
+  },
+  passwordInput: {flex: 1, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14.5, color: appTheme.colors.text},
+  eyeBtn: {paddingHorizontal: 12},
 });
-
-const signUpBox = {
-  mainBox: {
-    backgroundColor: '#fff',
-    borderColor: 'black',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 20,
-  },
-  shadowBox: {
-    backgroundColor: 'gray',
-    borderRadius: 10,
-  },
-};
-
-const buttonBox = {
-  mainBox: {
-    backgroundColor: '#fff',
-    borderColor: 'black',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    
-  },
-  shadowBox: {
-    backgroundColor: 'gray',
-    borderRadius: 10,
-  },
-};
-
